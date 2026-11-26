@@ -1,7 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError, createPayment } from "@/lib/api";
 import type { PaymentMethod } from "@/lib/types";
+
+/**
+ * Clave de este intento de cobro. Se genera una vez por formulario y viaja en
+ * cada reintento: si sin señal el pago llegó al CRM pero la respuesta no, el
+ * segundo toque devuelve el mismo pago en vez de cobrar dos veces.
+ */
+function nuevaClave(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
 
 const METHODS: { value: PaymentMethod; label: string }[] = [
   { value: "CASH", label: "Efectivo" },
@@ -20,7 +32,11 @@ export function PaymentForm({
   remaining: number;
   onSuccess: () => void;
 }) {
-  const [amount, setAmount] = useState(String(remaining));
+  const queryClient = useQueryClient();
+  // Redondeado a centavos: el saldo llega como número y puede traer ruido de
+  // punto flotante (1234.5600000001) que se veía tal cual en el campo.
+  const [amount, setAmount] = useState(String(Math.round(remaining * 100) / 100));
+  const [clientRequestId] = useState(nuevaClave);
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +50,28 @@ export function PaymentForm({
 
   const mutation = useMutation({
     mutationFn: () =>
-      createPayment({ saleId, amount: typedAmount, method, reference: reference || undefined }),
-    onSuccess,
-    onError: (err) => setError(err instanceof ApiError ? err.message : "No se pudo registrar el pago"),
+      createPayment({
+        saleId,
+        amount: typedAmount,
+        method,
+        reference: reference || undefined,
+        clientRequestId,
+      }),
+    onSuccess: () => {
+      // Las dos pantallas que muestran el saldo de esta venta: la lista de
+      // "Registrar pago" y el detalle. Cobrar desde una dejaba la otra vieja.
+      queryClient.invalidateQueries({ queryKey: ["payments-pending"] });
+      queryClient.invalidateQueries({ queryKey: ["sale", saleId] });
+      onSuccess();
+    },
+    onError: (err) =>
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : // Sin respuesta no sabemos si el pago entró. Volver a tocar es seguro:
+            // viaja la misma clave y el CRM no lo duplica.
+            "Sin conexión: no sabemos si el pago se registró. Volvé a tocar \"Registrar pago\" — si ya había entrado, no se cobra dos veces."
+      ),
   });
 
   function handleSubmit(e: FormEvent) {

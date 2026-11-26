@@ -200,6 +200,8 @@ export async function createPayment(input: {
   method: PaymentMethod;
   reference?: string;
   notes?: string;
+  /** Misma clave en cada reintento del mismo cobro: el CRM no lo duplica. */
+  clientRequestId?: string;
 }): Promise<void> {
   await request("/api/mobile/v1/payments", {
     method: "POST",

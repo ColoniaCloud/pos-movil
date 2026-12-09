@@ -177,8 +177,8 @@ export function InvoiceStep({
             )}
             {requiresFactura && (
               <div className="flex justify-between text-neutral-500">
-                <dt>Factura</dt>
-                <dd>Se emite por el total (IVA incluido)</dd>
+                <dt>IVA (21%)</dt>
+                <dd>{formatMoney(totals.tax)}</dd>
               </div>
             )}
             <div className="flex justify-between border-t border-neutral-100 pt-1 text-base font-semibold text-neutral-900">

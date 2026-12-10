@@ -30,7 +30,9 @@ export type DiscountTag = {
   type: "PERCENTAGE" | "FIXED";
   /** En PERCENTAGE es el porcentaje (20 = 20%); en FIXED, pesos. */
   value: number;
-  active: boolean;
+  active?: boolean;
+  /** El texto ya armado por el CRM ("Escalafón Oro (15%)"): es el que se muestra. */
+  label?: string | null;
 };
 
 export type Client = {
@@ -42,7 +44,10 @@ export type Client = {
   email: string | null;
   cuit: string | null;
   type: ContactType;
+  /** El escalafón de descuento del cliente, si tiene. */
   discountTag?: DiscountTag | null;
+  /** Tope (%) del descuento a mano para quien vende; null = sin tope. Lo hace cumplir el CRM. */
+  maxManualDiscountPct?: number | null;
 };
 
 export type Product = {
@@ -115,6 +120,9 @@ export type SaleDetail = {
     quantity: number;
     unitPrice: number;
     total: number;
+    /** Lo que descontó el escalafón en esta línea, y su texto. */
+    tagDiscount?: number;
+    discountTagLabel?: string | null;
   }[];
   payments: {
     id: string;

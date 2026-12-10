@@ -100,11 +100,19 @@ export function VentaDetalle() {
           <h2 className="mb-2 font-semibold text-neutral-900">Productos</h2>
           <ul className="divide-y divide-neutral-100">
             {sale.items.map((item) => (
-              <li key={item.id} className="flex justify-between py-2 text-sm">
-                <span>
-                  {item.quantity}x {item.productName}
-                </span>
-                <span className="font-medium">${item.total.toLocaleString("es-AR")}</span>
+              <li key={item.id} className="py-2 text-sm">
+                <div className="flex justify-between">
+                  <span>
+                    {item.quantity}x {item.productName}
+                  </span>
+                  <span className="font-medium">${item.total.toLocaleString("es-AR")}</span>
+                </div>
+                {item.discountTagLabel && (
+                  <div className="flex justify-between text-xs" style={{ color: "#e4622c" }}>
+                    <span>{item.discountTagLabel}</span>
+                    {(item.tagDiscount ?? 0) > 0 && <span>−${item.tagDiscount!.toLocaleString("es-AR")}</span>}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -113,6 +121,18 @@ export function VentaDetalle() {
               <span>Subtotal</span>
               <span>${sale.subtotal.toLocaleString("es-AR")}</span>
             </div>
+            {sale.tagDiscount > 0 && (
+              <div className="flex justify-between font-medium" style={{ color: "#e4622c" }}>
+                <span>{sale.discountTagLabel ?? "Descuentos por ítem"}</span>
+                <span>−${sale.tagDiscount.toLocaleString("es-AR")}</span>
+              </div>
+            )}
+            {sale.manualDiscount > 0 && (
+              <div className="flex justify-between text-neutral-500">
+                <span>Descuento a mano</span>
+                <span>−${sale.manualDiscount.toLocaleString("es-AR")}</span>
+              </div>
+            )}
             {sale.tax > 0 && (
               <div className="flex justify-between text-neutral-500">
                 <span>Impuesto</span>

@@ -27,6 +27,12 @@
  * producto deja de usar su etiqueta general para todo) y vive en el CRM. Acá
  * cada producto llega con su `discountTag` ya resuelta desde
  * `GET /products?contactId=`, y esto solo la aplica.
+ *
+ * ─── Diciembre 2026: escalafones ────────────────────────────────────────────
+ *
+ * Las etiquetas pasaron a ser escalafones (Bronce, Plata…), que no se acumulan
+ * con el precio promocional. Eso también lo resuelve el CRM: en un producto en
+ * promoción `value` ya viene con el porcentaje que corresponde, o en 0.
  */
 
 /**
@@ -46,7 +52,8 @@ export function calcTagDiscount(
 }
 
 /** `"A — Mayorista (20%)"` — el mismo texto que guarda el CRM en la venta. */
-export function describeTag(tag: { code: string; name: string; type: string; value: number }): string {
+export function describeTag(tag: { code: string; name: string; type: string; value: number; label?: string | null }): string {
+  if (tag.label) return tag.label;
   const detail = tag.type === "FIXED" ? formatMoney(tag.value) : `${tag.value}%`;
   return `${tag.code} — ${tag.name} (${detail})`;
 }
@@ -56,7 +63,7 @@ export type LineaConEtiqueta = {
   /** Total BRUTO de la línea: precio × cantidad. */
   total: number;
   /** La etiqueta de esta línea tal como la mandó el CRM, o null. */
-  tag?: { code: string; name: string; type: string; value: number; active?: boolean } | null;
+  tag?: { code: string; name: string; type: string; value: number; active?: boolean; label?: string | null } | null;
 };
 
 /**

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { UserPlus, AlertTriangle } from "lucide-react";
 import { ApiError, createClient, searchClients } from "@/lib/api";
+import { describeTag } from "@/lib/money";
 import type { Client, ContactType } from "@/lib/types";
 
 /**
@@ -36,6 +37,11 @@ function ClientRow({ client, onSelect }: { client: Client; onSelect: (c: Client)
         </span>
       )}
       {client.phone && <span className="text-sm text-neutral-500">{client.phone}</span>}
+      {client.discountTag && (
+        <span className="text-sm font-medium" style={{ color: "#e4622c" }}>
+          {describeTag(client.discountTag)}
+        </span>
+      )}
     </button>
   );
 }

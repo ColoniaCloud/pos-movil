@@ -4,6 +4,7 @@ import { Camera, ArrowRight, Minus, Plus, Package, X } from "lucide-react";
 import { QrScanner } from "@/components/QrScanner";
 import { findProductBySku, searchProducts } from "@/lib/api";
 import { ScanQuantityDialog } from "./ScanQuantityDialog";
+import { describeTag } from "@/lib/money";
 import type { CartItem, Client, Product } from "@/lib/types";
 
 export function ProductStep({
@@ -82,6 +83,11 @@ export function ProductStep({
             </button>
           </span>
         </div>
+        {client.discountTag && (
+          <p className="text-sm font-medium" style={{ color: "#e4622c" }}>
+            {describeTag(client.discountTag)}: se aplica solo
+          </p>
+        )}
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}

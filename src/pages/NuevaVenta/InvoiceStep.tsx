@@ -48,6 +48,17 @@ export function InvoiceStep({
   // avisa cuando lo tipeado no entró entero.
   const discount = totals.manualDiscount;
   const discountExceedsSubtotal = requestedDiscount > totals.manualDiscount;
+  // Tope del descuento a mano de un vendedor. El CRM rechaza la venta que se pase.
+  const maxPct = client.maxManualDiscountPct ?? null;
+  const tope =
+    maxPct === null
+      ? null
+      : Math.round((totals.subtotal - totals.tagDiscount) * maxPct) / 100;
+  const pasaTope = tope !== null && discount > tope;
+  // El escalafón, si fue uno solo en toda la venta.
+  const nombres = [
+    ...new Set(lines.filter((l) => l.tag && calcItemTagDiscount(l) > 0).map((l) => describeTag(l.tag!))),
+  ];
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -73,6 +84,11 @@ export function InvoiceStep({
         <div className="rounded-xl bg-white p-4 shadow-sm">
           <p className="text-sm text-neutral-500">Cliente</p>
           <p className="font-semibold text-neutral-900">{contactName}</p>
+          {client.discountTag && (
+            <p className="text-sm font-medium" style={{ color: "#e4622c" }}>
+              {describeTag(client.discountTag)}
+            </p>
+          )}
         </div>
 
         <div className="rounded-xl bg-white p-4 shadow-sm">
@@ -100,7 +116,8 @@ export function InvoiceStep({
                       <span>−{formatMoney(descuento)}</span>
                     </div>
                   ) : (
-                    <p className="text-xs text-neutral-400">Sin descuento</p>
+                    // Con label y sin descuento: el precio promocional le ganó al escalafón.
+                    <p className="text-xs text-neutral-400">{line.tag?.label ?? "Sin descuento"}</p>
                   )}
                 </li>
               );
@@ -148,6 +165,12 @@ export function InvoiceStep({
             placeholder="0"
             className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-base"
           />
+          {tope !== null && (
+            <p className={`mt-2 text-sm ${pasaTope ? "text-red-600" : "text-neutral-500"}`}>
+              Hasta {maxPct}% ({formatMoney(tope)}).
+              {pasaTope && " Para más, pedile a un administrador que registre la venta."}
+            </p>
+          )}
           {discountExceedsSubtotal && (
             <p className="mt-2 text-sm text-amber-700">
               {hayEtiquetas
@@ -163,9 +186,7 @@ export function InvoiceStep({
             </div>
             {totals.tagDiscount > 0 && (
               <div className="flex justify-between font-medium" style={{ color: "#e4622c" }}>
-                {/* Sin nombrar una etiqueta: la venta puede tener varias, una por
-                    ítem. El detalle está arriba, línea por línea. */}
-                <dt>Descuentos por ítem</dt>
+                <dt>{nombres.length === 1 ? nombres[0] : "Descuentos por ítem"}</dt>
                 <dd>−{formatMoney(totals.tagDiscount)}</dd>
               </div>
             )}
@@ -207,7 +228,7 @@ export function InvoiceStep({
             setError(null);
             mutation.mutate();
           }}
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || pasaTope}
           className="w-full rounded-xl py-3 font-semibold text-white disabled:opacity-60"
           style={{ background: "#e4622c" }}
         >

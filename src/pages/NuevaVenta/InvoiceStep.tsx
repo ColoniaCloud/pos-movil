@@ -39,7 +39,7 @@ export function InvoiceStep({
   // precio correcto ANTES de confirmar y no quede anotado otro. Ese era
   // exactamente el problema que resolvió calcSaleTotals con el IVA, y una
   // etiqueta del 20% lo traía de vuelta por otra puerta.
-  const totals = calcSaleTotals({ lines, discount: requestedDiscount, requiresFactura });
+  const totals = calcSaleTotals({ lines, discount: requestedDiscount });
   // Solo para el cartel de "no queda tanto para descontar": si alguna línea
   // llevó etiqueta, el tope del descuento a mano es más bajo y hay que decirlo.
   const hayEtiquetas = totals.tagDiscount > 0;
@@ -194,12 +194,6 @@ export function InvoiceStep({
               <div className="flex justify-between text-neutral-500">
                 <dt>Descuento a mano</dt>
                 <dd>−{formatMoney(totals.manualDiscount)}</dd>
-              </div>
-            )}
-            {requiresFactura && (
-              <div className="flex justify-between text-neutral-500">
-                <dt>IVA (21%)</dt>
-                <dd>{formatMoney(totals.tax)}</dd>
               </div>
             )}
             <div className="flex justify-between border-t border-neutral-100 pt-1 text-base font-semibold text-neutral-900">

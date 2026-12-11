@@ -10,9 +10,7 @@
  *
  * **Si el cálculo cambia del lado del CRM, tiene que cambiar acá.**
  *
- * Desde diciembre 2026 el precio de lista va SIN IVA: la venta que pide factura
- * suma el 21% sobre la base neta de descuentos, y la que no, no. Es `saleTax()`
- * en crm-polarizados/src/lib/pricing.ts. Los productos están en dólares, pero
+ * El precio de lista ya incluye el IVA: el total es el mismo con o sin factura. Los productos están en dólares, pero
  * `product.price` ya llega en pesos, convertido por el CRM al dólar del día.
  *
  * ─── Octubre 2026: la etiqueta se aplica POR LÍNEA ──────────────────────────
@@ -79,15 +77,12 @@ export function calcItemTagDiscount(linea: LineaConEtiqueta): number {
   return calcTagDiscount(tag, linea.total);
 }
 
-const IVA_RATE = 0.21;
-
 export type SaleTotals = {
   subtotal: number;
   /** Etiqueta + lo cargado a mano. Es lo que el CRM guarda en `Sale.discount`. */
   discount: number;
   tagDiscount: number;
   manualDiscount: number;
-  tax: number;
   total: number;
 };
 
@@ -106,7 +101,6 @@ export type SaleTotals = {
 export function calcSaleTotals(input: {
   lines: LineaConEtiqueta[];
   discount: number;
-  requiresFactura: boolean;
 }): SaleTotals {
   const subtotal = round2(input.lines.reduce((suma, l) => suma + l.total, 0));
   const tagDiscount = round2(
@@ -117,16 +111,12 @@ export function calcSaleTotals(input: {
     Math.max(subtotal - tagDiscount, 0)
   );
   const discount = round2(tagDiscount + manualDiscount);
-  const neto = round2(subtotal - discount);
-  // Igual que el backend: 21% solo con factura.
-  const tax = input.requiresFactura && neto > 0 ? round2(neto * IVA_RATE) : 0;
   return {
     subtotal,
     discount,
     tagDiscount,
     manualDiscount,
-    tax,
-    total: round2(neto + tax),
+    total: round2(subtotal - discount),
   };
 }
 

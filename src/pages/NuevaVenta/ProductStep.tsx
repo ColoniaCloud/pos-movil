@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, ArrowRight, Minus, Plus, Package, X } from "lucide-react";
+import { Camera, ArrowRight, Minus, Plus, Package, Scissors, X } from "lucide-react";
 import { QrScanner } from "@/components/QrScanner";
 import { findProductBySku, searchProducts } from "@/lib/api";
 import { ScanQuantityDialog } from "./ScanQuantityDialog";
-import { describeTag } from "@/lib/money";
-import type { CartItem, Client, Product } from "@/lib/types";
+import { CorteSheet } from "./CorteSheet";
+import { nombreConMetros, precioDeLinea } from "@/lib/cortes";
+import { describeTag, formatMoney } from "@/lib/money";
+import type { CartItem, Client, Corte, Product } from "@/lib/types";
 
 export function ProductStep({
   client,
   cart,
   onChangeQty,
+  onSaveCorte,
+  onRemoveCorte,
   onContinue,
   onChangeClient,
 }: {
@@ -22,6 +26,9 @@ export function ProductStep({
   client: Client;
   cart: CartItem[];
   onChangeQty: (product: Product, quantity: number) => void;
+  /** Agrega un corte por metro, o reemplaza el que tenga el mismo `lineId`. */
+  onSaveCorte: (product: Product, corte: Corte) => void;
+  onRemoveCorte: (lineId: string) => void;
   onContinue: () => void;
   /** La X del chip: el padre decide si hay que avisar (carrito con productos) y vuelve a elegir cliente. */
   onChangeClient: () => void;
@@ -36,6 +43,9 @@ export function ProductStep({
   // momento: el diálogo calcula el disponible contra ese número, no contra el
   // carrito que él mismo va a modificar.
   const [scanned, setScanned] = useState<{ product: Product; inCart: number } | null>(null);
+  // Venta por metro: el producto del que se está cortando y, si se edita un
+  // corte que ya estaba en la venta, esa línea.
+  const [cortando, setCortando] = useState<{ product: Product; editing?: Corte } | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 300);
@@ -49,9 +59,12 @@ export function ProductStep({
     queryFn: () => searchProducts(debounced, contactId),
   });
 
-  const qtyInCart = (productId: string) => cart.find((c) => c.product.id === productId)?.quantity ?? 0;
-  const subtotal = cart.reduce((sum, c) => sum + c.product.price * c.quantity, 0);
+  // Solo los rollos enteros: los cortes por metro se listan aparte.
+  const qtyInCart = (productId: string) =>
+    cart.find((c) => c.product.id === productId && !c.corte)?.quantity ?? 0;
+  const subtotal = cart.reduce((sum, c) => sum + precioDeLinea(c) * c.quantity, 0);
   const itemCount = cart.reduce((sum, c) => sum + c.quantity, 0);
+  const cortes = cart.filter((c) => c.corte);
 
   async function handleScan(sku: string) {
     setScanning(false);
@@ -105,6 +118,37 @@ export function ProductStep({
       </div>
 
       <div className="flex-1 divide-y divide-neutral-200 overflow-y-auto px-4">
+        {cortes.length > 0 && (
+          <div className="space-y-2 py-3">
+            <p className="text-sm font-medium text-neutral-700">Cortes por metro en la venta</p>
+            {cortes.map((c) => (
+              <div
+                key={c.corte!.lineId}
+                className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50 py-2 pl-3 pr-1"
+              >
+                <button
+                  onClick={() => setCortando({ product: c.product, editing: c.corte })}
+                  className="min-w-0 flex-1 text-left"
+                  aria-label={`Editar el corte de ${c.product.name}`}
+                >
+                  <span className="block truncate text-sm font-medium text-neutral-900">
+                    {nombreConMetros(c.product.name, c.corte!.meters)}
+                  </span>
+                  <span className="block text-xs text-neutral-500">
+                    Rollo {c.corte!.rollCode} · {formatMoney(precioDeLinea(c))}
+                  </span>
+                </button>
+                <button
+                  onClick={() => onRemoveCorte(c.corte!.lineId)}
+                  aria-label={`Quitar el corte de ${c.product.name}`}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-600 active:bg-orange-100"
+                >
+                  <X className="h-4 w-4" strokeWidth={2.5} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {isFetching && <p className="py-4 text-center text-neutral-500">Buscando...</p>}
         {!isFetching && products?.length === 0 && (
           <p className="py-4 text-center text-neutral-500">Sin resultados</p>
@@ -112,7 +156,8 @@ export function ProductStep({
         {products?.map((product) => {
           const qty = qtyInCart(product.id);
           return (
-            <div key={product.id} className="flex items-center gap-3 py-3">
+            <div key={product.id} className="py-3">
+            <div className="flex items-center gap-3">
               <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-neutral-100">
                 {product.imageUrl ? (
                   <img src={product.imageUrl} alt="" className="h-full w-full object-cover" />
@@ -156,6 +201,16 @@ export function ProductStep({
                 </div>
               )}
             </div>
+            {product.meterPrice ? (
+              <button
+                onClick={() => setCortando({ product })}
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-neutral-300 py-2 text-sm font-semibold text-neutral-700 active:bg-neutral-100"
+              >
+                <Scissors className="h-4 w-4" strokeWidth={2} />
+                Vender por metro · {formatMoney(product.meterPrice)} el metro
+              </button>
+            ) : null}
+            </div>
           );
         })}
       </div>
@@ -188,6 +243,16 @@ export function ProductStep({
             onContinue();
           }}
           onClose={() => setScanned(null)}
+        />
+      )}
+
+      {cortando && (
+        <CorteSheet
+          product={cortando.product}
+          cart={cart}
+          editing={cortando.editing}
+          onSave={(corte) => onSaveCorte(cortando.product, corte)}
+          onClose={() => setCortando(null)}
         />
       )}
 

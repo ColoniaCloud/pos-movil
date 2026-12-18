@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ApiError, createSale } from "@/lib/api";
+import { nombreConMetros, precioDeLinea } from "@/lib/cortes";
 import { calcItemTagDiscount, calcSaleTotals, describeTag, formatMoney } from "@/lib/money";
 import type { CartItem, Client, SaleDetail } from "@/lib/types";
 
@@ -24,10 +25,12 @@ export function InvoiceStep({
   // Cada línea con la etiqueta que el CRM le asignó a ESE producto para ESTE
   // cliente (llega en `product.discountTag`, ver searchProducts). El POS no
   // decide cuál va: la precedencia vive en el CRM.
+  //
+  // Por metro no hay escalafones (el CRM los saltea en esas líneas): `tag` null.
   const lines = cart.map((c) => ({
     item: c,
-    total: c.product.price * c.quantity,
-    tag: c.product.discountTag ?? null,
+    total: precioDeLinea(c) * c.quantity,
+    tag: c.corte ? null : c.product.discountTag ?? null,
   }));
 
   const typedDiscount = Number(discountInput);
@@ -67,7 +70,9 @@ export function InvoiceStep({
         items: cart.map((c) => ({
           productId: c.product.id,
           quantity: c.quantity,
-          unitPrice: c.product.price,
+          unitPrice: precioDeLinea(c),
+          // Venta por metro: el CRM vuelve a controlar el precio y el saldo del rollo.
+          ...(c.corte ? { meters: c.corte.meters, sourceRollId: c.corte.rollId } : {}),
         })),
         discount: discount > 0 ? discount : undefined,
         requiresFactura,
@@ -97,17 +102,21 @@ export function InvoiceStep({
             {lines.map((line) => {
               const descuento = calcItemTagDiscount(line);
               return (
-                <li key={line.item.product.id} className="py-1.5 text-sm">
+                <li key={line.item.corte?.lineId ?? line.item.product.id} className="py-1.5 text-sm">
                   <div className="flex justify-between">
                     <span>
-                      {line.item.quantity}x {line.item.product.name}
+                      {line.item.quantity}x {nombreConMetros(line.item.product.name, line.item.corte?.meters)}
                     </span>
                     <span className="font-medium">{formatMoney(line.total)}</span>
                   </div>
                   {/* El desglose por línea es el punto de todo el cambio: acá se
                       ve que a una lámina se le descuenta y a otra no. Sin esto el
                       vendedor ve un descuento global y no sabe de dónde salió. */}
-                  {descuento > 0 && line.tag ? (
+                  {line.item.corte ? (
+                    <p className="text-xs text-neutral-400">
+                      Corte del rollo {line.item.corte.rollCode} · con su garantía
+                    </p>
+                  ) : descuento > 0 && line.tag ? (
                     <div
                       className="flex justify-between text-xs"
                       style={{ color: "#e4622c" }}

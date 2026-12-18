@@ -59,6 +59,11 @@ export type Product = {
   imageUrl: string | null;
   category: string;
   /**
+   * Pesos por metro lineal (IVA incluido), o `null` si el producto no se vende
+   * por metro. Lo calcula el CRM con el dólar del día, igual que `price`.
+   */
+  meterPrice?: number | null;
+  /**
    * La etiqueta de descuento que le corresponde a ESTE producto para el cliente
    * de la venta en curso, ya resuelta por el CRM. `null` = este producto no lleva
    * descuento para este cliente; `undefined` = se pidió el catálogo sin cliente.
@@ -70,9 +75,34 @@ export type Product = {
   discountTag?: DiscountTag | null;
 };
 
+/**
+ * Un corte de la venta por metro. La línea es UNA corte (`quantity` 1) de
+ * `meters` metros, sacado del rollo abierto `rollId`; ver lib/cortes.ts.
+ */
+export type Corte = {
+  /** Identifica la línea: el carrito puede tener varios cortes del mismo producto. */
+  lineId: string;
+  meters: number;
+  rollId: string;
+  /** El código del rollo, para mostrarlo ("…-R003"). */
+  rollCode: string;
+};
+
 export type CartItem = {
   product: Product;
   quantity: number;
+  /** Si está, la línea es un corte por metro y no un rollo entero. */
+  corte?: Corte;
+};
+
+/** Los rollos de un producto para vender por metro (GET /products/:id/rolls). */
+export type ProductRolls = {
+  abiertos: { id: string; fullRollCode: string; lengthM: number | null; quedanM: number }[];
+  /** Rollos enteros en stock que se pueden abrir. */
+  cerrados: number;
+  largoRolloM: number | null;
+  /** Abrir un rollo es de ADMIN/SUPERADMIN. */
+  puedeAbrir: boolean;
 };
 
 export type SaleListItem = {
@@ -120,6 +150,8 @@ export type SaleDetail = {
     quantity: number;
     unitPrice: number;
     total: number;
+    /** Venta por metro: los metros de cada corte (el nombre ya los trae). */
+    meters?: number | null;
     /** Lo que descontó el escalafón en esta línea, y su texto. */
     tagDiscount?: number;
     discountTagLabel?: string | null;

@@ -8,6 +8,7 @@ import type {
   LeadListItem,
   PaymentMethod,
   Product,
+  ProductRolls,
   RefundMethod,
   SaleDetail,
   SaleListItem,
@@ -134,6 +135,19 @@ export async function findProductBySku(sku: string, contactId?: string): Promise
   return data.products[0] ?? null;
 }
 
+/** Los rollos abiertos de un producto, con los metros que le quedan a cada uno. */
+export async function getProductRolls(productId: string): Promise<ProductRolls> {
+  return request<ProductRolls>(`/api/mobile/v1/products/${productId}/rolls`);
+}
+
+/** Abre un rollo entero para cortarlo. Solo ADMIN/SUPERADMIN: al resto el CRM le dice 403. */
+export async function openProductRoll(productId: string): Promise<{ rollId: string; fullRollCode: string }> {
+  return request(`/api/mobile/v1/products/${productId}/rolls`, {
+    method: "POST",
+    body: JSON.stringify({ action: "open" }),
+  });
+}
+
 export async function listSales(contactId?: string): Promise<SaleListItem[]> {
   const qs = contactId ? `?contactId=${encodeURIComponent(contactId)}` : "";
   const data = await request<{ sales: SaleListItem[] }>(`/api/mobile/v1/sales${qs}`);
@@ -154,7 +168,14 @@ export async function addSaleNote(id: string, note: string): Promise<void> {
 
 export async function createSale(input: {
   contactId: string;
-  items: { productId: string; quantity: number; unitPrice: number }[];
+  items: {
+    productId: string;
+    quantity: number;
+    unitPrice: number;
+    /** Venta por metro: metros del corte y rollo abierto del que sale. */
+    meters?: number;
+    sourceRollId?: string;
+  }[];
   discount?: number;
   notes?: string;
   requiresFactura: boolean;

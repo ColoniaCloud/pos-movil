@@ -8,7 +8,7 @@ import { clearDraft, loadDraft, saveDraft } from "@/lib/sale-draft";
 import { ClientStep } from "./ClientStep";
 import { ProductStep } from "./ProductStep";
 import { InvoiceStep } from "./InvoiceStep";
-import type { CartItem, Client, Product, SaleDetail } from "@/lib/types";
+import type { CartItem, Client, Corte, Product, SaleDetail } from "@/lib/types";
 
 // `listo`: la venta ya está en el CRM (confirmada). Ahí se elige entregar ahora
 // —`firma`: el cliente firma el remito en el teléfono— o después, mandándole
@@ -47,15 +47,31 @@ export function NuevaVenta() {
   }, [client, cart, createdSale]);
 
   function handleChangeQty(product: Product, quantity: number) {
+    // Solo los rollos enteros: los cortes por metro son otras líneas del mismo producto.
+    const esRollo = (c: CartItem) => c.product.id === product.id && !c.corte;
     setCart((prev) => {
       const clamped = Math.max(0, Math.min(quantity, product.stock));
-      if (clamped === 0) return prev.filter((c) => c.product.id !== product.id);
-      const existing = prev.find((c) => c.product.id === product.id);
+      if (clamped === 0) return prev.filter((c) => !esRollo(c));
+      const existing = prev.find(esRollo);
       if (existing) {
-        return prev.map((c) => (c.product.id === product.id ? { ...c, quantity: clamped } : c));
+        return prev.map((c) => (esRollo(c) ? { ...c, quantity: clamped } : c));
       }
       return [...prev, { product, quantity: clamped }];
     });
+  }
+
+  // Un corte por metro es una línea propia (siempre cantidad 1). Si ya existía
+  // esa línea (se está editando), se reemplaza.
+  function handleSaveCorte(product: Product, corte: Corte) {
+    setCart((prev) =>
+      prev.some((c) => c.corte?.lineId === corte.lineId)
+        ? prev.map((c) => (c.corte?.lineId === corte.lineId ? { ...c, product, corte } : c))
+        : [...prev, { product, quantity: 1, corte }]
+    );
+  }
+
+  function handleRemoveCorte(lineId: string) {
+    setCart((prev) => prev.filter((c) => c.corte?.lineId !== lineId));
   }
 
   // Cambiar de cliente (la X del chip o la flecha de atrás). Los precios y
@@ -97,6 +113,8 @@ export function NuevaVenta() {
           client={client!}
           cart={cart}
           onChangeQty={handleChangeQty}
+          onSaveCorte={handleSaveCorte}
+          onRemoveCorte={handleRemoveCorte}
           onContinue={() => setStep("facturacion")}
           onChangeClient={requestChangeClient}
         />
